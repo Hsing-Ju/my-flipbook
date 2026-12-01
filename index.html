@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>PDF Flipbook</title>
+  <!-- 引入 PDF.js 與 PageFlip 函式庫 -->
+  <script src="https://cloudflare.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 10px;
+      background: transparent; /* 透明背景融入 Notion */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    #loading {
+      color: #666;
+      font-size: 14px;
+      margin: 40px 0;
+    }
+    #book-wrapper {
+      display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+    }
+    .page-canvas {
+      background-color: #ffffff;
+      border: 1px solid #e5e5e5;
+    }
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      background: rgba(247, 246, 243, 0.9);
+      padding: 6px 16px;
+      border-radius: 20px;
+      border: 1px solid #e0e0e0;
+    }
+    button {
+      background: #37352f;
+      color: #fff;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { background: #555; }
+    #page-info {
+      font-size: 13px;
+      color: #37352f;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loading">正在載入 PDF 翻頁書...</div>
+  <div id="book-wrapper"></div>
+
+  <div class="controls" id="controls" style="display: none;">
+    <button id="prev-btn">← 上一頁</button>
+    <span id="page-info">1 / 1</span>
+    <button id="next-btn">下一頁 →</button>
+  </div>
+
+  <script>
+    const pdfUrl = './book.pdf'; // 你的 PDF 檔案名稱
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
+
+    async function initFlipbook() {
+      const loading = document.getElementById('loading');
+      const wrapper = document.getElementById('book-wrapper');
+      const controls = document.getElementById('controls');
+      const pageInfo = document.getElementById('page-info');
+
+      try {
+        const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
+        const totalPages = pdf.numPages;
+
+        // 取得第一頁尺寸來設定比例
+        const firstPage = await pdf.getPage(1);
+        const viewport = firstPage.getViewport({ scale: 1.5 });
+        const width = viewport.width;
+        const height = viewport.height;
+
+        // 將每一頁渲染成 Canvas 圖片
+        for (let i = 1; i <= totalPages; i++) {
+          const page = await pdf.getPage(i);
+          const pageViewport = page.getViewport({ scale: 1.5 });
+          
+          const canvas = document.createElement('canvas');
+          canvas.className = 'page-canvas';
+          canvas.width = pageViewport.width;
+          canvas.height = pageViewport.height;
+          
+          const context = canvas.getContext('2d');
+          await page.render({ canvasContext: context, viewport: pageViewport }).promise;
+          wrapper.appendChild(canvas);
+        }
+
+        loading.style.display = 'none';
+        wrapper.style.display = 'block';
+        controls.style.display = 'flex';
+
+        // 初始化擬真翻頁動畫
+        const pageFlip = new St.PageFlip(wrapper, {
+          width: width / 1.5,
+          height: height / 1.5,
+          size: 'stretch',
+          minWidth: 280,
+          maxWidth: 600,
+          minHeight: 350,
+          maxHeight: 850,
+          showCover: true,
+          usePortrait: true // 視窗較窄時自動切換為單頁翻頁
+        });
+
+        pageFlip.loadFromHTML(document.querySelectorAll('.page-canvas'));
+
+        // 更新頁碼與按鈕控制
+        const updateInfo = () => {
+          pageInfo.textContent = `${pageFlip.getCurrentPageIndex() + 1} / ${totalPages}`;
+        };
+        updateInfo();
+
+        pageFlip.on('flip', updateInfo);
+        document.getElementById('prev-btn').onclick = () => pageFlip.flipPrev();
+        document.getElementById('next-btn').onclick = () => pageFlip.flipNext();
+
+      } catch (err) {
+        loading.textContent = '載入失敗，請確認 book.pdf 路徑與檔案是否正確。';
+        console.error(err);
+      }
+    }
+
+    initFlipbook();
+  </script>
+</body>
+</html>
